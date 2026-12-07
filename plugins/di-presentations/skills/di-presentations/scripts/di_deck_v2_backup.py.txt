@@ -1,0 +1,529 @@
+"""
+D&I presentation builder — Alinma Bank, Data & Intelligence.
+
+Builds native, editable PowerPoint decks in the D&I visual language,
+in the Corporate or Retail theme, English (LTR) or Arabic (RTL).
+
+    from di_deck import Deck
+    d = Deck(theme="corporate", lang="en", classification="Internal")
+    d.cover("Q3 performance review", "Data & Intelligence", "25/11/2026")
+    d.bullets("What we found", ["…", "…"])
+    d.save("deck.pptx")
+
+Requires: python-pptx (pip install python-pptx). Fonts: Inter + IBM Plex Sans Arabic
+should be installed on the machines that open the deck.
+Colors mirror the D&I tokens (Figma aWYivhToxDb2iSv4xiX5zk, decisions-log v0.2.109).
+"""
+from __future__ import annotations
+
+import os
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.dml.color import RGBColor
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION, XL_LABEL_POSITION
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.oxml.ns import qn
+from pptx.util import Emu, Inches, Pt
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.join(HERE, "..", "assets")
+
+# ---------------------------------------------------------------- tokens
+NEUTRAL = {
+    "canvas": "FAFAFD",      # background/canvas  (neutral/25)
+    "surface": "FFFFFF",     # background/default
+    "subtle": "ECECF3",      # background/subtle  (neutral/100)
+    "border": "DADAE3",      # border/default     (neutral/200)
+    "border_subtle": "ECECF3",
+    "text": "22222A",        # text/primary       (neutral/900)
+    "text2": "52525F",       # text/secondary     (neutral/700)
+    "text3": "6D6D7A",       # text/tertiary      (neutral/600)
+    "white": "FFFFFF",
+    "success": "006537", "success_bg": "EEFBF2",
+    "warning": "6E4D00", "warning_bg": "FDF6EA",
+    "error": "922929", "error_bg": "FFF4F3",
+    "info": "00588D", "info_bg": "F0F8FF",
+}
+# Chart categorical 2–5 + other are shared by both themes (CHARTCOL-01).
+CHART_SHARED = ["0EA5A2", "D9A131", "C04637", "6C3270"]
+CHART_OTHER = "A3A3B0"
+
+THEMES = {
+    "corporate": {
+        "name": "Corporate",
+        "hero": "35316C",        # brand/800 — cover / closing background
+        "hero_accent": "9E9CE1", # brand/400 — accent line on dark
+        "hero_text2": "D7D7FB",  # brand/200 — secondary text on dark (AA on brand/800)
+        "bold": "6460B5",        # background/brand/bold (brand/600)
+        "text_brand": "4D4893",  # text/brand (brand/700)
+        "tint": "EAEBFF",        # background/selected (brand/100)
+        "tint_soft": "F6F6FF",   # background/hovered (brand/50)
+        "chart1": "6460B5",      # chart/categorical/1
+        "seq": ["9E9CE1", "827ECC", "6460B5", "4D4893", "35316C"],
+        "logo": "alinma-logo-corporate.png",
+    },
+    "retail": {
+        "name": "Retail",
+        "hero": "002134",        # navy/900
+        "hero_accent": "FFA08C", # coral/300
+        "hero_text2": "C8DFF0",  # navy/200
+        "bold": "002134",        # navy/900
+        "text_brand": "23597C",  # navy/700
+        "tint": "F7EAE2",        # sand/100
+        "tint_soft": "FCF6F2",   # sand/50
+        "chart1": "3C7398",      # navy/600
+        "seq": ["7EABCC", "5B8FB3", "3C7398", "23597C", "033957"],
+        "logo": "alinma-logo-retail.png",
+    },
+}
+
+FONT_LATIN = "Inter"
+FONT_ARABIC = "IBM Plex Sans Arabic"
+
+# ---------------------------------------------------------------- grid (16:9)
+W, H = Inches(13.333), Inches(7.5)
+M = Inches(0.67)                 # outer margin (48 pt)
+GUT = Inches(0.33)               # gutter (24 pt)
+CONTENT_TOP = Inches(1.75)       # below title block
+CONTENT_BOTTOM = H - Inches(0.85)
+CONTENT_W = W - 2 * M
+
+# type scale (pt) — only these sizes
+T_COVER, T_TITLE, T_H2, T_BODY, T_SMALL, T_CAPTION, T_KPI, T_STATEMENT = 40, 28, 20, 18, 14, 12, 40, 32
+
+
+def rgb(h: str) -> RGBColor:
+    return RGBColor.from_string(h.lstrip("#"))
+
+
+class Deck:
+    def __init__(self, theme: str = "corporate", lang: str = "en", classification: str | None = "Internal",
+                 footer_text: str | None = None, style: str = "classic"):
+        """style: classic (flat hero colors) | aurora (light hero slides with Aurora + illustrations)
+        | aurora_dark (dark hero slides with Aurora + illustrations). Content slides are the same in all styles:
+        Aurora never goes behind data (AURORA-05)."""
+        theme = theme.lower()
+        if style not in ("classic", "aurora", "aurora_dark", "immersive"):
+            raise ValueError("style must be 'classic', 'aurora', 'aurora_dark' or 'immersive'")
+        self.style = style
+        if theme not in THEMES:
+            raise ValueError("theme must be 'corporate' or 'retail'")
+        self.t = THEMES[theme]
+        self.theme = theme
+        self.rtl = lang.lower().startswith("ar")
+        self.font = FONT_ARABIC if self.rtl else FONT_LATIN
+        self.classification = classification
+        self.footer_text = footer_text or ("البيانات والذكاء · مصرف الإنماء" if self.rtl else "Data & Intelligence · Alinma Bank")
+        self.prs = Presentation()
+        self.prs.slide_width, self.prs.slide_height = W, H
+        self._blank = self.prs.slide_layouts[6]
+        self.n = 0
+
+    # ------------------------------------------------------------ primitives
+    def _x(self, x, w):
+        """Mirror an x position for RTL."""
+        return W - x - w if self.rtl else x
+
+    def _slide(self, bg: str):
+        s = self.prs.slides.add_slide(self._blank)
+        s.background.fill.solid()
+        s.background.fill.fore_color.rgb = rgb(bg)
+        self.n += 1
+        return s
+
+    def _rect(self, s, x, y, w, h, fill=None, line=None, radius=None, mirror=True):
+        shape = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE if radius else MSO_SHAPE.RECTANGLE,
+                                   self._x(x, w) if mirror else x, y, w, h)
+        if radius:
+            shape.adjustments[0] = min(0.5, radius / min(w, h))
+        if fill:
+            shape.fill.solid(); shape.fill.fore_color.rgb = rgb(fill)
+        else:
+            shape.fill.background()
+        if line:
+            shape.line.color.rgb = rgb(line); shape.line.width = Pt(0.75)
+        else:
+            shape.line.fill.background()
+        shape.shadow.inherit = False
+        st = shape._element.find(qn("p:style"))  # drop theme style (LibreOffice/Keynote still draw its shadow)
+        if st is not None: shape._element.remove(st)
+        return shape
+
+    def _text(self, s, x, y, w, h, text, size=T_BODY, color=None, bold=False, anchor=MSO_ANCHOR.TOP,
+              align=None, line_spacing=1.15, mirror=True, bullets=False, space_after=6):
+        tb = s.shapes.add_textbox(self._x(x, w) if mirror else x, y, w, h)
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = anchor
+        lines = text if isinstance(text, list) else [text]
+        for i, line in enumerate(lines):
+            p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+            self._para(p, line, size, color or NEUTRAL["text"], bold, align, line_spacing, bullets, space_after)
+        return tb
+
+    def _para(self, p, text, size, color, bold, align, line_spacing, bullets=False, space_after=6):
+        p.line_spacing = line_spacing
+        p.space_after = Pt(space_after)
+        p.alignment = align if align is not None else (PP_ALIGN.RIGHT if self.rtl else PP_ALIGN.LEFT)
+        pPr = p._p.get_or_add_pPr()
+        if self.rtl:
+            pPr.set("rtl", "1")
+        if bullets:
+            pPr.set("marL", str(Emu(Inches(0.3)))); pPr.set("indent", str(-Emu(Inches(0.3))))
+            bu = pPr.makeelement(qn("a:buClr"), {}); clr = bu.makeelement(qn("a:srgbClr"), {"val": self.t["bold"]}); bu.append(clr); pPr.append(bu)
+            pPr.append(pPr.makeelement(qn("a:buChar"), {"char": "•"}))
+        r = p.add_run()
+        r.text = text
+        f = r.font
+        f.size = Pt(size); f.bold = bold; f.color.rgb = rgb(color); f.name = self.font
+        rPr = r._r.get_or_add_rPr()
+        for tag in ("a:latin", "a:cs"):
+            el = rPr.find(qn(tag))
+            if el is None:
+                el = rPr.makeelement(qn(tag), {}); rPr.append(el)
+            el.set("typeface", self.font)
+        if self.rtl:
+            rPr.set("lang", "ar-SA")
+        return r
+
+    def _logo(self, s, which, x, y, h):
+        path = os.path.join(ASSETS, which)
+        pic = s.shapes.add_picture(path, 0, y, height=h)
+        pic.left = int(self._x(x, pic.width))
+        return pic
+
+    def _aurora(self, s, strength="strong"):
+        """Full-slide Aurora wash (pre-rendered from tokens). Call right after _slide so it sits behind everything."""
+        mode = "dark" if self.style == "aurora_dark" else "light"
+        path = os.path.join(ASSETS, "aurora", f"aurora-{mode}-{strength}-{'rtl' if self.rtl else 'ltr'}.png")
+        return s.shapes.add_picture(path, 0, 0, W, H)
+
+    def _illu(self, s, name, x, y, h, dark=False):
+        """Glass illustration at the given start-side x (mirrored for RTL). dark=True on hero backgrounds
+        (lighter accent for contrast). See references/illustrations.md."""
+        path = os.path.join(ASSETS, "illustrations", f"{self.theme}{'-ondark' if dark else ''}-{name}.png")
+        if not os.path.exists(path):
+            raise ValueError(f"unknown illustration '{name}' — see references/illustrations.md")
+        pic = s.shapes.add_picture(path, 0, y, height=h)
+        pic.left = int(self._x(x, pic.width))
+        return pic
+
+    def _lines(self, text, size, width):
+        """Rough line count for a bold title (avg glyph ≈ 0.55 em Latin, 0.5 em Arabic)."""
+        import math
+        em = 0.5 if self.rtl else 0.55
+        return max(1, math.ceil(len(text) * em * size / 72 / (width / 914400)))
+
+    def _title_block(self, s, title, subtitle, tw, c, base_y=Inches(3.25), size=None):
+        """Title + subtitle that never overlap: a 2-line title grows upward, subtitle follows the title."""
+        size = size or T_COVER
+        n = min(self._lines(title, size, tw), 3)
+        lh = Pt(size * 1.15)
+        y = base_y - lh * (n - 1)
+        self._text(s, M, y, tw, lh * n, title, size, c["title"], bold=True, line_spacing=1.05)
+        if subtitle:
+            self._text(s, M, base_y + lh + Inches(0.2), tw, Inches(0.6), subtitle, T_H2, c["sub"])
+        return y
+
+    def _hero(self, strength="strong", kind="cover"):
+        """Background for cover/closing/section per style. Returns (slide, colors)."""
+        if self.style == "immersive":
+            s = self._slide(self.t["hero"])
+            s.shapes.add_picture(os.path.join(ASSETS, "immersive", f"{self.theme}-{kind}.jpg"), 0, 0, W, H)
+            return s, dict(title=NEUTRAL["white"], sub=self.t["hero_text2"], meta=self.t["hero_text2"], accent=self.t["hero_accent"],
+                           logo="alinma-logo-white.png", baked=True)
+        if self.style == "aurora":
+            s = self._slide(NEUTRAL["canvas"]); self._aurora(s, strength)
+            return s, dict(title=NEUTRAL["text"], sub=NEUTRAL["text2"], meta=NEUTRAL["text2"], accent=self.t["bold"],
+                           logo=self.t["logo"])
+        s = self._slide(self.t["hero"])
+        if self.style == "aurora_dark":
+            self._aurora(s, strength)
+        return s, dict(title=NEUTRAL["white"], sub=self.t["hero_text2"], meta=self.t["hero_text2"], accent=self.t["hero_accent"],
+                       logo="alinma-logo-white.png")
+
+    def _chrome(self, s, title, subtitle=None):
+        """Title block + footer for content slides."""
+        band = self.style == "immersive"
+        if band:   # header band: Aurora field above the content, never behind data
+            s.shapes.add_picture(os.path.join(ASSETS, "immersive", f"{self.theme}-band.jpg"), 0, 0, W, Inches(1.45))
+        self._rect(s, M, Inches(0.42 if band else 0.55), Inches(0.5), Inches(0.06), fill=self.t["hero_accent"] if band else self.t["bold"])
+        self._text(s, M, Inches(0.55 if band else 0.72), CONTENT_W, Inches(0.6), title, T_TITLE, NEUTRAL["white"] if band else NEUTRAL["text"], bold=True)
+        if subtitle:
+            self._text(s, M, Inches(1.25), CONTENT_W, Inches(0.4), subtitle, T_SMALL + 2, NEUTRAL["text2"])
+        # footer: logo at the start, classification + number at the end
+        fy = H - Inches(0.55)
+        self._rect(s, M, fy - Inches(0.12), CONTENT_W, Emu(9525), fill=NEUTRAL["border_subtle"])
+        self._logo(s, self.t["logo"], M, fy, Inches(0.26))
+        right = f"{self.classification}   ·   {self.n}" if self.classification else str(self.n)
+        align = PP_ALIGN.LEFT if self.rtl else PP_ALIGN.RIGHT
+        self._text(s, W - M - Inches(4), fy, Inches(4), Inches(0.3), right, T_CAPTION, NEUTRAL["text3"], align=align, anchor=MSO_ANCHOR.MIDDLE)
+        self._text(s, M + Inches(1.0), fy, Inches(5), Inches(0.3), self.footer_text, T_CAPTION, NEUTRAL["text3"], anchor=MSO_ANCHOR.MIDDLE)
+
+    def notes(self, s, text):
+        s.notes_slide.notes_text_frame.text = text
+
+    # ------------------------------------------------------------ slide types
+    def cover(self, title, subtitle=None, meta=None, illustration=None, notes=None):
+        """illustration: name from references/illustrations.md (aurora styles: defaults to 'growth')."""
+        s, c = self._hero("strong", "cover")
+        if c.get("baked"):
+            illustration = None; tw = Inches(6.6)   # art (aurora field + glass illustration) is baked into the background
+        else:
+            if self.style != "classic" and illustration is None:
+                illustration = "growth"
+            tw = Inches(7.4) if illustration else Inches(10)
+        self._logo(s, c["logo"], M, Inches(0.6), Inches(0.45))
+        ty = self._title_block(s, title, subtitle, tw, c, size=44 if c.get("baked") else None)
+        self._rect(s, M, ty - Inches(0.25), Inches(0.9), Inches(0.08), fill=c["accent"])
+        if illustration:
+            self._illu(s, illustration, W - M - Inches(3.9), Inches(1.9), Inches(3.6), dark=self.style != "aurora")
+        if meta:
+            self._text(s, M, H - Inches(1.0), Inches(8), Inches(0.4), meta, T_SMALL, c["meta"])
+        if self.classification:
+            al = PP_ALIGN.LEFT if self.rtl else PP_ALIGN.RIGHT
+            self._text(s, W - M - Inches(3), H - Inches(1.0), Inches(3), Inches(0.4), self.classification, T_SMALL, c["meta"], align=al)
+        if notes: self.notes(s, notes)
+        return s
+
+    def agenda(self, items, title=None, notes=None):
+        s = self._slide(NEUTRAL["surface"])
+        self._chrome(s, title or ("جدول الأعمال" if self.rtl else "Agenda"))
+        rows = len(items); gap = Inches(0.14)
+        rh = min(Inches(0.85), int((CONTENT_BOTTOM - CONTENT_TOP - gap * (rows - 1)) / rows))
+        y = CONTENT_TOP
+        for i, it in enumerate(items, 1):
+            self._rect(s, M, y, Inches(8.5), rh, fill=self.t["tint_soft"], radius=Inches(0.12))
+            self._text(s, M + Inches(0.3), y, Inches(0.8), rh, f"{i:02d}", T_H2, self.t["text_brand"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+            self._text(s, M + Inches(1.2), y, Inches(7.0), rh, it, T_BODY, NEUTRAL["text"], anchor=MSO_ANCHOR.MIDDLE)
+            y += rh + gap
+        if notes: self.notes(s, notes)
+        return s
+
+    def section(self, number, title, subtitle=None, illustration=None, notes=None):
+        if self.style == "classic":
+            s = self._slide(self.t["tint"]); c = dict(num=self.t["bold"], title=NEUTRAL["text"], sub=NEUTRAL["text2"], logo=self.t["logo"])
+        else:
+            s, h = self._hero("soft", "section")
+            c = dict(num=h["accent"] if self.style in ("aurora_dark", "immersive") else self.t["bold"], title=h["title"], sub=h["sub"], logo=h["logo"])
+            if h.get("baked"): illustration = None
+        tw = Inches(7.4) if (illustration or self.style == "immersive") else Inches(10)
+        ty = self._title_block(s, title, subtitle, tw, c, base_y=Inches(3.75))
+        self._text(s, M, ty - Inches(1.6), Inches(4), Inches(1.5), f"{number:02d}" if isinstance(number, int) else str(number),
+                   96, c["num"], bold=True, anchor=MSO_ANCHOR.BOTTOM)
+        if illustration:
+            self._illu(s, illustration, W - M - Inches(3.6), Inches(2.0), Inches(3.3), dark=self.style == "aurora_dark")
+        self._logo(s, c["logo"], M, H - Inches(0.85), Inches(0.32))
+        if notes: self.notes(s, notes)
+        return s
+
+    def bullets(self, title, items, subtitle=None, takeaway=None, notes=None):
+        """Max ~5 bullets, one line each where possible. Optional takeaway panel at the end side."""
+        s = self._slide(NEUTRAL["surface"])
+        self._chrome(s, title, subtitle)
+        bw = Inches(7.6) if takeaway else CONTENT_W
+        self._text(s, M, CONTENT_TOP + Inches(0.1), bw, CONTENT_BOTTOM - CONTENT_TOP, items, T_BODY + 2, NEUTRAL["text"],
+                   bullets=True, line_spacing=1.2, space_after=14)
+        if takeaway:
+            self._takeaway(s, takeaway)
+        if notes: self.notes(s, notes)
+        return s
+
+    def _takeaway(self, s, text, label=None):
+        x = M + Inches(8.1); w = CONTENT_W - Inches(8.1)
+        self._rect(s, x, CONTENT_TOP, w, Inches(3.2), fill=self.t["tint"], radius=Inches(0.16))
+        self._rect(s, x, CONTENT_TOP, Inches(0.08), Inches(3.2), fill=self.t["bold"])
+        self._text(s, x + Inches(0.4), CONTENT_TOP + Inches(0.35), w - Inches(0.7), Inches(0.4),
+                   label or ("الخلاصة" if self.rtl else "Key takeaway"), T_SMALL, self.t["text_brand"], bold=True)
+        self._text(s, x + Inches(0.4), CONTENT_TOP + Inches(0.85), w - Inches(0.7), Inches(2.2), text, T_BODY, NEUTRAL["text"], line_spacing=1.2)
+
+    def kpis(self, title, items, subtitle=None, notes=None):
+        """items: list of dict(label, value, delta=None, sentiment='positive'|'negative'|'neutral', caption=None). 2–4 items."""
+        s = self._slide(NEUTRAL["canvas"])
+        self._chrome(s, title, subtitle)
+        n = len(items); cw = int((CONTENT_W - GUT * (n - 1)) / n); ch = Inches(2.6)
+        y = CONTENT_TOP + Inches(0.3)
+        for i, k in enumerate(items):
+            x = M + i * (cw + GUT)
+            self._rect(s, x, y, cw, ch, fill=NEUTRAL["surface"], line=NEUTRAL["border_subtle"], radius=Inches(0.17))
+            pad = Inches(0.3)
+            self._text(s, x + pad, y + pad, cw - 2 * pad, Inches(0.35), k["label"], T_SMALL, NEUTRAL["text2"], bold=False)
+            vsize = T_KPI if n <= 3 else T_KPI - 12  # 4 cards: 28 pt so "SAR 18.6B" stays on one line
+            self._text(s, x + pad, y + pad + Inches(0.45), cw - 2 * pad, Inches(0.8), k["value"], vsize, NEUTRAL["text"], bold=True)
+            if k.get("delta"):
+                col = {"positive": NEUTRAL["success"], "negative": NEUTRAL["error"]}.get(k.get("sentiment", "neutral"), NEUTRAL["text2"])
+                arrow = "▲" if k["delta"].strip().startswith("+") else ("▼" if k["delta"].strip().startswith(("-", "−")) else "•")
+                dtext = f"{arrow} \u2066{k['delta']}\u2069" if self.rtl else f"{arrow} {k['delta']}"  # LTR isolate keeps "+0.06 pt" intact in Arabic
+                self._text(s, x + pad, y + pad + Inches(1.3), cw - 2 * pad, Inches(0.35), dtext, T_SMALL, col, bold=True)
+            if k.get("caption"):
+                self._text(s, x + pad, y + pad + Inches(1.75), cw - 2 * pad, Inches(0.3), k["caption"], T_CAPTION, NEUTRAL["text2"])
+        if notes: self.notes(s, notes)
+        return s
+
+    def chart(self, title, categories, series, kind="bar", subtitle=None, takeaway=None, unit=None, notes=None):
+        """series: dict name -> list of numbers. kind: bar | column_stacked | line | donut.
+        Max 5 series; colors follow chart/categorical 1..5 (donut slices too)."""
+        s = self._slide(NEUTRAL["surface"])
+        self._chrome(s, title, subtitle)
+        cd = CategoryChartData(); cd.categories = categories
+        for name, vals in series.items():
+            cd.add_series(name, vals)
+        ct = {"bar": XL_CHART_TYPE.COLUMN_CLUSTERED, "column_stacked": XL_CHART_TYPE.COLUMN_STACKED,
+              "line": XL_CHART_TYPE.LINE_MARKERS, "donut": XL_CHART_TYPE.DOUGHNUT}[kind]
+        cw = Inches(7.6) if takeaway else CONTENT_W
+        x = self._x(M, cw)
+        gf = s.shapes.add_chart(ct, x, CONTENT_TOP, cw, CONTENT_BOTTOM - CONTENT_TOP - Inches(0.1), cd)
+        ch = gf.chart
+        palette = [self.t["chart1"]] + CHART_SHARED
+        ch.font.size = Pt(T_CAPTION); ch.font.name = self.font; ch.font.color.rgb = rgb(NEUTRAL["text2"])
+        ch.has_legend = len(series) > 1 or kind == "donut"
+        if ch.has_legend:
+            ch.legend.position = XL_LEGEND_POSITION.TOP if kind != "donut" else (XL_LEGEND_POSITION.LEFT if self.rtl else XL_LEGEND_POSITION.RIGHT)
+            ch.legend.include_in_layout = False
+            ch.legend.font.size = Pt(T_CAPTION)
+        ch.has_title = False
+        if kind == "donut":
+            plot = ch.plots[0]
+            for i, pt in enumerate(plot.series[0].points):
+                pt.format.fill.solid(); pt.format.fill.fore_color.rgb = rgb(palette[i] if i < 5 else CHART_OTHER)
+                pt.format.line.color.rgb = rgb(NEUTRAL["surface"]); pt.format.line.width = Pt(2)
+            # explicit per-slice labels: % for slices >= 5%, none for smaller ones (legend still names them)
+            vals = list(series.values())[0]; tot = sum(vals) or 1
+            for i, v in enumerate(vals):
+                dl = plot.series[0].points[i].data_label
+                tf = dl.text_frame
+                tf.text = f"{round(v / tot * 100)}%" if v / tot >= 0.05 else ""
+                if tf.paragraphs[0].runs:
+                    f = tf.paragraphs[0].runs[0].font
+                    f.size = Pt(T_CAPTION); f.bold = True; f.color.rgb = rgb(NEUTRAL["white"]); f.name = self.font
+            hole = ch._chartSpace.find(".//" + qn("c:holeSize"))
+            if hole is not None: hole.set("val", "62")
+        else:
+            for i, ser in enumerate(ch.plots[0].series):
+                c = rgb(palette[i % 5])
+                if kind == "line":
+                    ser.format.line.color.rgb = c; ser.format.line.width = Pt(2.25); ser.smooth = False
+                    ser.marker.format.fill.solid(); ser.marker.format.fill.fore_color.rgb = c; ser.marker.size = 6
+                    ser.marker.format.line.color.rgb = c
+                else:
+                    ser.format.fill.solid(); ser.format.fill.fore_color.rgb = c
+            if kind != "line":
+                ch.plots[0].gap_width = 80
+                if kind == "bar": ch.plots[0].overlap = -10
+            va, ca = ch.value_axis, ch.category_axis
+            va.has_major_gridlines = True
+            va.major_gridlines.format.line.color.rgb = rgb(NEUTRAL["border_subtle"])
+            va.format.line.fill.background()
+            va.tick_labels.font.size = Pt(T_CAPTION); va.tick_labels.font.color.rgb = rgb(NEUTRAL["text2"])
+            ca.format.line.color.rgb = rgb(NEUTRAL["border"])
+            ca.tick_labels.font.size = Pt(T_CAPTION); ca.tick_labels.font.color.rgb = rgb(NEUTRAL["text2"])
+            if unit:
+                va.has_title = True; va.axis_title.text_frame.text = unit
+                va.axis_title.text_frame.paragraphs[0].runs[0].font.size = Pt(T_CAPTION)
+                va.axis_title.text_frame.paragraphs[0].runs[0].font.color.rgb = rgb(NEUTRAL["text2"])
+        if takeaway:
+            self._takeaway(s, takeaway)
+        if notes: self.notes(s, notes)
+        return s
+
+    def table(self, title, columns, rows, numeric=(), status_col=None, subtitle=None, notes=None):
+        """rows: list of lists (strings). numeric: column indexes aligned to the end.
+        status_col: index whose values are 'Completed'/'Pending'/'Failed' (or AR) → colored status text."""
+        s = self._slide(NEUTRAL["surface"])
+        self._chrome(s, title, subtitle)
+        cols = list(reversed(columns)) if self.rtl else columns
+        data = [list(reversed(r)) for r in rows] if self.rtl else rows
+        nidx = {len(columns) - 1 - i for i in numeric} if self.rtl else set(numeric)
+        sidx = (len(columns) - 1 - status_col) if (self.rtl and status_col is not None) else status_col
+        rh = Inches(0.5)
+        gt = s.shapes.add_table(len(rows) + 1, len(cols), M, CONTENT_TOP + Inches(0.1), CONTENT_W, rh * (len(rows) + 1))
+        tbl = gt.table
+        tblPr = tbl._tbl.tblPr
+        for attr in ("bandRow", "firstRow"): tblPr.set(attr, "0")
+        style = tblPr.find(qn("a:tableStyleId"))
+        if style is not None: style.text = "{5940675A-B579-460E-94D1-54222C63F5DA}"  # "No Style, Table Grid" → we paint ourselves
+        status_colors = {"completed": "success", "مكتملة": "success", "pending": "warning", "قيد الانتظار": "warning",
+                         "failed": "error", "فشلت": "error", "active": "success", "at risk": "warning"}
+        for r in range(len(rows) + 1):
+            tbl.rows[r].height = rh
+            for c in range(len(cols)):
+                cell = tbl.cell(r, c)
+                head = r == 0
+                val = cols[c] if head else data[r - 1][c]
+                cell.fill.solid(); cell.fill.fore_color.rgb = rgb(NEUTRAL["subtle"] if head else NEUTRAL["surface"])
+                cell.margin_left = cell.margin_right = Inches(0.16)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                tf = cell.text_frame; tf.word_wrap = True
+                p = tf.paragraphs[0]
+                al = PP_ALIGN.RIGHT if (c in nidx) != self.rtl else PP_ALIGN.LEFT
+                if c in nidx and self.rtl: al = PP_ALIGN.LEFT
+                color = NEUTRAL["text2"] if head else NEUTRAL["text"]
+                if not head and c == sidx:
+                    tone = status_colors.get(str(val).strip().lower())
+                    if tone: color = NEUTRAL[tone]
+                self._para(p, str(val), T_SMALL, color, head or (c == sidx and not head), al, 1.0, space_after=0)
+                # bottom divider only
+                tcPr = cell._tc.get_or_add_tcPr()
+                for side in ("a:lnL", "a:lnR", "a:lnT", "a:lnB"):
+                    ln = tcPr.makeelement(qn(side), {"w": "9525" if side == "a:lnB" else "0"})
+                    if side == "a:lnB":
+                        sf = ln.makeelement(qn("a:solidFill"), {}); sf.append(sf.makeelement(qn("a:srgbClr"), {"val": NEUTRAL["border_subtle"]})); ln.append(sf)
+                    else:
+                        ln.append(ln.makeelement(qn("a:noFill"), {}))
+                    tcPr.append(ln)
+        if notes: self.notes(s, notes)
+        return s
+
+    def two_column(self, title, left, right, subtitle=None, notes=None):
+        """left/right: dict(heading, items[list]) — e.g. Today vs Proposed, Risks vs Mitigations."""
+        s = self._slide(NEUTRAL["surface"])
+        self._chrome(s, title, subtitle)
+        cw = int((CONTENT_W - GUT) / 2)
+        nmax = max(len(left["items"]), len(right["items"]))
+        bh = min(CONTENT_BOTTOM - CONTENT_TOP - Inches(0.1), max(Inches(2.6), Inches(1.05 + 0.5 * nmax + 0.45)))
+        for i, col in enumerate((left, right)):
+            x = M + i * (cw + GUT)
+            fill = NEUTRAL["canvas"] if i == 0 else self.t["tint_soft"]
+            self._rect(s, x, CONTENT_TOP, cw, bh, fill=fill, line=NEUTRAL["border_subtle"], radius=Inches(0.17))
+            self._text(s, x + Inches(0.4), CONTENT_TOP + Inches(0.35), cw - Inches(0.8), Inches(0.5), col["heading"], T_H2,
+                       NEUTRAL["text"] if i == 0 else self.t["text_brand"], bold=True)
+            self._text(s, x + Inches(0.4), CONTENT_TOP + Inches(1.05), cw - Inches(0.8), Inches(3.6), col["items"], T_BODY - 2,
+                       NEUTRAL["text"], bullets=True, space_after=10)
+        if notes: self.notes(s, notes)
+        return s
+
+    def statement(self, text, attribution=None, illustration=None, notes=None):
+        s = self._slide(self.t["tint_soft"])
+        tw = Inches(8.0) if illustration else Inches(11)
+        self._rect(s, M, Inches(2.1), Inches(0.9), Inches(0.08), fill=self.t["bold"])
+        self._text(s, M, Inches(2.4), tw, Inches(1.9), text, T_STATEMENT, NEUTRAL["text"], bold=True, line_spacing=1.15)
+        if attribution:  # statement = max 2 lines, so the attribution sits right under it
+            self._text(s, M, Inches(4.45), tw, Inches(0.5), attribution, T_SMALL + 2, NEUTRAL["text2"])
+        if illustration:
+            self._illu(s, illustration, W - M - Inches(3.2), Inches(1.9), Inches(3.0))
+        self._logo(s, self.t["logo"], M, H - Inches(0.85), Inches(0.32))
+        if notes: self.notes(s, notes)
+        return s
+
+    def closing(self, title=None, lines=None, illustration=None, notes=None):
+        s, c = self._hero("strong", "closing")
+        if c.get("baked"):
+            illustration = None
+        elif self.style != "classic" and illustration is None:
+            illustration = "discussion"
+        tw = Inches(7.4) if (illustration or c.get("baked")) else Inches(10)
+        self._logo(s, c["logo"], M, Inches(0.6), Inches(0.45))
+        ty = self._title_block(s, title or ("شكرًا" if self.rtl else "Thank you"), None, tw, c)
+        self._rect(s, M, ty - Inches(0.25), Inches(0.9), Inches(0.08), fill=c["accent"])
+        if lines:
+            self._text(s, M, Inches(3.25) + Pt(T_COVER * 1.15) + Inches(0.2), tw, Inches(1.5), lines, T_BODY, c["sub"], space_after=4)
+        if illustration:
+            self._illu(s, illustration, W - M - Inches(3.9), Inches(1.9), Inches(3.6), dark=self.style != "aurora")
+        if notes: self.notes(s, notes)
+        return s
+
+    def save(self, path):
+        self.prs.save(path)
+        return path

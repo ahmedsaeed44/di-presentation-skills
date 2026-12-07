@@ -1,0 +1,11 @@
+{
+  "name": "di-skills",
+  "owner": { "name": "Alinma Bank · Data & Intelligence (D&I)" },
+  "plugins": [
+    {
+      "name": "di-presentations",
+      "source": "./plugins/di-presentations",
+      "description": "Build native PowerPoint decks in the Alinma D&I visual language (Corporate or Retail, Light or Dark, English or Arabic)."
+    }
+  ]
+}

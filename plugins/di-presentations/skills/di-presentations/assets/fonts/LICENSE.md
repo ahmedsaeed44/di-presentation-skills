@@ -1,0 +1,1 @@
+Inter (Rasmus Andersson) and IBM Plex Sans Arabic (IBM) are licensed under the SIL Open Font License 1.1 and may be bundled and redistributed. Sources: https://github.com/rsms/inter · https://github.com/IBM/plex
