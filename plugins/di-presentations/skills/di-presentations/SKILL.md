@@ -56,12 +56,11 @@ Hero-slide background pattern is not asked. Default `pattern="brandfield"` (the 
 ## Build
 
 ```bash
-pip install python-pptx                       # once
-python <skill>/scripts/install_fonts.py       # once per machine: installs Inter + IBM Plex Sans Arabic (bundled, OFL) for the user
-python <skill>/scripts/install_fonts.py --check   # before the render check; if a family is MISSING the render is not trustworthy
+pip install python-pptx                       # once, nothing else to install
 ```
 
-Fonts are a system decision, never a question to the author. The team runs Claude on personal machines and presents from managed bank machines, so: install the fonts where the deck is built (the script above), and ship the deck with the fonts embedded (Step 5) until IT deploys both fonts on the bank image.
+**Fonts (decision 2026-12-07, Ahmed):** the default is the system font, **Arial for English and Arabic**. It is on every Windows and Mac PC, so nothing is installed and the deck looks the same on the bank machines. Never ask the author about fonts. The render check uses Liberation Sans (metric-compatible with Arial), so it is trustworthy.
+Custom fonts come later, once testing is done: `Deck(..., fonts="ds")` (or env `DI_FONTS=ds`) switches to Inter + IBM Plex Sans Arabic. They are bundled in `assets/fonts/`; run `python <skill>/scripts/install_fonts.py` (and `--check` before the render check) on the build machine, and embed the fonts in PowerPoint (Step 5 note) for machines that lack them. Layouts are tuned and checked on the system font; with `fonts="ds"` re-run the render check, since Inter is wider.
 
 ```python
 import sys; sys.path.insert(0, "<skill>/scripts")
@@ -152,7 +151,7 @@ Look at every slide. Fix anything in `references/checklist.md` that fails (overf
 
 Give the file(s), the contact sheet, and one short list: brand + language + mode + content choice (kept / improved), slide count, anything you could not fit or verify. With Improve, add "What I changed" (rewritten, merged, removed or reordered items); with Keep, add anything you noticed but left untouched (typos, doubtful figures). Always add the font note, verbatim:
 
-> The deck uses **Inter** and **IBM Plex Sans Arabic**. Before sending it to a machine that may not have them, open it in PowerPoint and embed the fonts: Windows → File › Options › Save › "Embed fonts in the file" (embed all characters); Mac → PowerPoint › Preferences › Save › "Embed fonts in the file". Without this, PowerPoint substitutes the fonts and spacing changes. The font files are in `assets/fonts/` (free, OFL) for anyone who needs to install them.
+> The deck uses the system font (Arial), so it opens the same on any PC. If a deck was built with custom fonts (`fonts="ds"`: Inter and IBM Plex Sans Arabic), open it in PowerPoint and embed them first: Windows → File › Options › Save › "Embed fonts in the file"; Mac → PowerPoint › Preferences › Save › "Embed fonts in the file". The font files are in `assets/fonts/` (free, OFL).
 
 ## Hard rules (details in references/design-rules.md)
 

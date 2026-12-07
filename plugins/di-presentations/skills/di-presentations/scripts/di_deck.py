@@ -115,6 +115,8 @@ PATTERNS = ("flow", "dots", "beams", "stagger", "facets", "halftone", "echo", "e
 
 FONT_LATIN = "Inter"
 FONT_ARABIC = "IBM Plex Sans Arabic"
+FONT_SYSTEM = "Arial"   # default: on every Windows and Mac PC, has Arabic glyphs; Liberation Sans (metric-compatible) renders the check
+FONTS_DS = bool(os.environ.get("DI_FONTS", "").lower() in ("ds", "design-system", "custom"))
 
 # ---------------------------------------------------------------- grid (16:9)
 W, H = Inches(13.333), Inches(7.5)
@@ -134,7 +136,7 @@ def rgb(h: str) -> RGBColor:
 
 class Deck:
     def __init__(self, theme: str = "corporate", lang: str = "en", classification: str | None = "Internal",
-                 footer_text: str | None = None, style: str = "classic", mode: str = "light", pattern: str = "flow"):
+                 footer_text: str | None = None, style: str = "classic", mode: str = "light", pattern: str = "flow", fonts: str | None = None):
         """style: classic (flat hero colors) | aurora (light hero slides with Aurora + illustrations)
         | aurora_dark (dark hero slides with Aurora + illustrations). Content slides are the same in all styles:
         Aurora never goes behind data (AURORA-05)."""
@@ -156,7 +158,8 @@ class Deck:
         if self.dark:   # dark content slides too (signature dark): swap neutral + brand roles
             self.c.update(DARK[theme]); self.t.update(DARK_THEME[theme]); self.chart_shared = CHART_SHARED_DARK
         self.rtl = lang.lower().startswith("ar")
-        self.font = FONT_ARABIC if self.rtl else FONT_LATIN
+        fonts = fonts or ("ds" if FONTS_DS else "system")   # "system" (default) = Arial on every PC; "ds" = Inter + IBM Plex Sans Arabic (needs the fonts installed or embedded)
+        self.font = FONT_SYSTEM if fonts == "system" else (FONT_ARABIC if self.rtl else FONT_LATIN)
         self.classification = classification
         self.footer_text = footer_text or ("البيانات والذكاء · مصرف الإنماء" if self.rtl else "Data & Intelligence · Alinma Bank")
         self.prs = Presentation()

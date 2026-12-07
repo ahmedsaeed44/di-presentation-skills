@@ -12,8 +12,7 @@ then builds the deck.
 
 1. In Claude Code: `/plugin marketplace add ahmedsaeed44/di-presentation-skills` (the repo is private, so your GitHub account needs read access)
 2. `/plugin install di-presentations@di-skills`
-3. `pip install python-pptx`
-4. Install the fonts (Inter, IBM Plex Sans Arabic) from the skill folder: `python3 scripts/install_fonts.py`
+3. `pip install python-pptx` (that's all; decks use Arial, which every PC has)
    Optional for the visual check: LibreOffice and poppler.
 
 Update later with `/plugin marketplace update di-skills`.
