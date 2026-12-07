@@ -62,3 +62,14 @@ Not in this set yet (P2, build on demand with the DS owner): waterfall, funnel, 
 | `checklist_lanes` | same | who owns what; 2-4 owners, else falls back to steps |
 | `maturity_matrix` | `section, title, cols, rows, cells={(row, col): [names]}, x_title, y_title, source` | items placed by two ordinal ratings |
 | `use_case` blocks | `scale` items `(label, value, max)`, `gaps` items `(code, text)`; block key `tint=True` tints one card | status one-pager. Calm look default: `d.calm = True` |
+
+
+## Reference-inspired options (2026-12-07): card family
+White cards with hairlines (Dark: lifted cards), one dark highlighted card, eyebrow + action title + inline meta strip, every card title with its icon in a soft circle. Offered as alternatives next to the existing slides; the author picks.
+| Layout | Content keys | Use for |
+|---|---|---|
+| `ref_cards` | `eyebrow, title, items=[(title, line, count_label)] (4-8), cols` | numbered portfolio / area overview (alternative to the agenda or an area table) |
+| `ref_hero_stat` | `eyebrow, title, meta=[(k, v)], hero=(value, label, sub), rows=[(label, value)], chart=dict(title, categories, series, kind, takeaway)` | one headline number with its breakdown and chart |
+| `ref_tiles` | `eyebrow, title, meta, tiles=[(value, label)], hi=index, bars=dict(title, items=[(label, value, share 0-1)]), note=dict(title, body=[...])` | a distribution: tile row with one highlighted tile, bars, reading note |
+| `ref_usecase` | `eyebrow, title, meta=[(k, v)], summary, scale=[(label, value, max)], gaps=[(code, text)], done=[text], next=[(action, status, date)]` | per-item status page as cards (alternative to `use_case`; keep both available) |
+| `ref_next_table` | `eyebrow, title, cols=[3 labels], rows=[(name, progress, next)]` | "where each item goes next", row cards |

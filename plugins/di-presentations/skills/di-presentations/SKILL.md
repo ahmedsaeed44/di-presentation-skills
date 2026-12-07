@@ -45,7 +45,11 @@ The skill covers every slide type in the inventory; it does not pick one look fo
 | Agenda / contents | list · open grid · staircase of I's (3-6 items) · table of contents with page numbers and counts | `agenda` (`d.agenda`) · `agenda_grid` · `agenda_i` · `agenda_toc` |
 | Checklist / deliverables | numbered steps · lanes by owner (2-4 owners; falls back to steps for 1 or 5+) · table | `checklist_steps` · `checklist_lanes` · `d.table` |
 | Portfolio of items rated on two scales | maturity matrix · table | `maturity_matrix` · `d.table` |
-| Per-item status pack | use-case one-pager (calm treatment is the default; `d.calm = False` gives solid fills) | `use_case` |
+| Per-item status pack | use-case one-pager (calm treatment is the default; `d.calm = False` gives solid fills) · card variant with icon circles | `use_case` · `ref_usecase` |
+| Portfolio / area overview | numbered cards · agenda forms above | `ref_cards` |
+| One headline number + breakdown | hero stat card with chart · plain chart slide | `ref_hero_stat` · `d.chart` |
+| A distribution (counts per level) | tile row with one highlighted tile + bars · table | `ref_tiles` · `d.table` |
+| "Where each item goes next" | row-card table · Progress \| Next actions bar on each slide | `ref_next_table` · `use_case` |
 
 ## Step 3 — Sample, then full deck
 

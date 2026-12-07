@@ -916,7 +916,172 @@ def agenda_toc(c, s):
     d._rect(s, M, top + n * rh, CONTENT_W, I(0.012), fill=C["line"] if not dk else P["d_line"])
 
 
+# ============================================================ reference-inspired options (2026-12-07)
+# Patterns taken from the AI & RBG reference deck, drawn in the D&I system (own colours, tokens, Arial/DS fonts):
+# eyebrow + action title + inline meta line, numbered portfolio cards, hero stat card, tile row with one highlighted tile,
+# use-case cards with a check-icon progress list, "where each goes next" table rows.
+def _ehead(c, s, eyebrow, ttl, meta=None):
+    d, P, C, T = c.d, c.P, c.C, c.T
+    d._text(s, M, I(0.38), CONTENT_W, I(0.26), eyebrow.upper(), 10, C["eb"], bold=True)
+    d._text(s, M, I(0.66), CONTENT_W, I(0.6), ttl, 28 if len(ttl) <= 55 else 22, C["text"], bold=True, line_spacing=1.0)
+    if meta:
+        x = M
+        for k, v in meta:
+            d._text(s, x, I(1.28), I(3), I(0.26), k, 10, C["text3"])
+            kw = I(0.075) * len(k) + I(0.08)
+            d._text(s, x + kw, I(1.28), I(3.6), I(0.26), v, 10, C["text"], bold=True)
+            x += kw + I(0.075) * len(v) + I(0.35)
+
+def _efoot(c, s):
+    d, C = c.d, c.C
+    fy = H - I(0.55)
+    d._rect(s, M, fy - I(0.12), CONTENT_W, I(0.012), fill=C["line"])
+    d._logo(s, C["logo"], M, fy, I(0.26))
+    right = f"{d.classification}   ·   {d.n}" if d.classification else str(d.n)
+    d._text(s, W - M - I(4), fy, I(4), I(0.3), right, 10, C["text3"], align=PP_ALIGN.LEFT if c.rtl else PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+    d._text(s, M + I(1.0), fy, I(5), I(0.3), d.footer_text, 10, C["text3"], anchor=MSO_ANCHOR.MIDDLE)
+
+def _ecard(c, s, x, y, w, h, hero=False):
+    d, P, C, dk = c.d, c.P, c.C, c.dk
+    if hero: return d._rect(s, x, y, w, h, fill=P["hero"] if not dk else P["ask"], radius=I(0.12))
+    return d._rect(s, x, y, w, h, fill=C["card"] if not dk else P["d_card"], line=None if dk else C["line"], radius=I(0.12))
+
+def _ctitle(c, s, x, y, w, text, icon=None):
+    """Card title with its icon in a soft circle (icons carry meaning: one per card, same size)."""
+    d, P, C, dk = c.d, c.P, c.C, c.dk
+    if icon:
+        sz = I(0.38); cy = y - I(0.04)
+        d._rect(s, x, cy, sz, sz, fill=C["soft"] if not dk else P["d_line"], radius=sz / 2)
+        c.icon(s, icon, x + sz * 0.25, cy + sz * 0.25, sz * 0.5, P["ask"] if not dk else C["eb"])
+        x += I(0.5); w -= I(0.5)
+    d._text(s, x, y, w, I(0.3), text, 12, C["text"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+
+def ref_cards(c, s):
+    """Numbered portfolio cards. T: eyebrow, title, items=[(title, line, count_label)] (4-8), cols (default 4 if >6 else 3)."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    _ehead(c, s, T["eyebrow"], T["title"], T.get("meta")); _efoot(c, s)
+    its = T["items"]; cols = T.get("cols", 4 if len(its) > 6 else 3); rows = -(-len(its) // cols); g = I(0.2)
+    cw = (CONTENT_W - g * (cols - 1)) / cols; top = I(1.9); ch = min(I(2.1), (I(6.0) - top - g * (rows - 1)) / rows)
+    for i, (nm, line, cnt) in enumerate(its):
+        x = M + (i % cols) * (cw + g); y = top + (i // cols) * (ch + g)
+        _ecard(c, s, x, y, cw, ch)
+        d._text(s, x + I(0.2), y + I(0.16), I(0.8), I(0.3), f"{i + 1:02d}", 16, C["eb"], bold=True)
+        d._text(s, x + I(0.2), y + I(0.55), cw - I(0.4), I(0.5), nm, 14, C["text"], bold=True, line_spacing=1.05)
+        d._text(s, x + I(0.2), y + I(1.0) + (I(0.22) if len(nm) > 26 else 0), cw - I(0.4), ch - I(1.45), line, 11, C["text2"], line_spacing=1.1)
+        if cnt:
+            d._rect(s, x + I(0.2), y + ch - I(0.42), I(1.35), I(0.26), fill=C["soft"] if not dk else P["d_line"], radius=I(0.13))
+            d._text(s, x + I(0.2), y + ch - I(0.42), I(1.35), I(0.26), cnt, 10, C["eb"], bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+
+def ref_hero_stat(c, s):
+    """Hero stat card + breakdown rows (left), chart card (right). T: eyebrow, title, meta, hero=(value, label, sub),
+    rows=[(label, value)], chart=dict(title, categories, series, kind, takeaway)."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    _ehead(c, s, T["eyebrow"], T["title"], T.get("meta")); _efoot(c, s)
+    lw = I(4.1); top = I(1.9); hv, hl, hs = T["hero"]
+    _ecard(c, s, M, top, lw, I(1.75), hero=True)
+    d._text(s, M + I(0.25), top + I(0.15), lw - I(0.5), I(0.26), hl, 10, P["d_text2"])
+    d._text(s, M + I(0.25), top + I(0.45), lw - I(0.5), I(0.8), hv, 44, "#FFFFFF", bold=True, line_spacing=1.0)
+    d._text(s, M + I(0.25), top + I(1.3), lw - I(0.5), I(0.4), hs, 10, P["d_text2"], line_spacing=1.1)
+    ry = top + I(1.9); rows = T["rows"]; rh = min(I(0.5), (I(6.0) - ry) / len(rows)); tones = [P["ask"] if not dk else P["acc"], P["acc"], P["g1"]]
+    _ecard(c, s, M, ry, lw, rh * len(rows) + I(0.1))
+    for i, (lab, val) in enumerate(rows):
+        y = ry + I(0.05) + i * rh
+        d._rect(s, M + I(0.2), y + rh / 2 - I(0.07), I(0.14), I(0.14), fill=tones[i % 3], radius=I(0.03))
+        d._text(s, M + I(0.5), y, lw - I(1.4), rh, lab, 11, C["text"], anchor=MSO_ANCHOR.MIDDLE)
+        d._text(s, M + lw - I(1.0), y, I(0.8), rh, str(val), 14, C["text"], bold=True, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+    cx = M + lw + I(0.25); cw = CONTENT_W - lw - I(0.25); ch = T["chart"]
+    _ecard(c, s, cx, top, cw, I(6.0) - top)
+    _ctitle(c, s, cx + I(0.25), top + I(0.15), cw - I(0.5), ch["title"], "trending-up")
+    d.chart_at(s, cx + I(0.2), top + I(0.55), cw - I(0.4), I(6.0) - top - I(1.35), ch["categories"], ch["series"], kind=ch.get("kind", "bar"))
+    if ch.get("takeaway"): d._text(s, cx + I(0.25), I(6.0) - I(0.7), cw - I(0.5), I(0.55), ch["takeaway"], 10, C["text2"], line_spacing=1.1)
+
+def ref_tiles(c, s):
+    """Tile row with one highlighted tile + two cards underneath. T: eyebrow, title, meta, tiles=[(value, label)], hi=index,
+    bars=dict(title, items=[(label, value, share 0-1)]), note=dict(title, body=[...])."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    _ehead(c, s, T["eyebrow"], T["title"], T.get("meta")); _efoot(c, s)
+    tl = T["tiles"]; n = len(tl); g = I(0.2); tw = (CONTENT_W - g * (n - 1)) / n; top = I(1.9); th = I(1.15)
+    for i, (v, lab) in enumerate(tl):
+        x = M + i * (tw + g); hi = i == T.get("hi", -1)
+        _ecard(c, s, x, top, tw, th, hero=hi)
+        d._text(s, x + I(0.2), top + I(0.12), tw - I(0.4), I(0.6), str(v), 28, "#FFFFFF" if hi else C["text"], bold=True, line_spacing=1.0)
+        d._text(s, x + I(0.2), top + I(0.78), tw - I(0.4), I(0.3), lab, 10, P["d_text2"] if hi else C["text2"])
+    by = top + th + g; bh = I(6.0) - by; bw = (CONTENT_W - g) * 0.6
+    _ecard(c, s, M, by, bw, bh); b = T["bars"]
+    _ctitle(c, s, M + I(0.25), by + I(0.15), bw - I(0.5), b["title"], "gauge")
+    it = b["items"]; rh = min(I(0.5), (bh - I(0.7)) / len(it))
+    for i, (lab, val, sh) in enumerate(it):
+        y = by + I(0.6) + i * rh
+        d._text(s, M + I(0.25), y, I(2.4), rh, lab, 11, C["text"], anchor=MSO_ANCHOR.MIDDLE)
+        tx = M + I(2.7); tww = bw - I(2.7) - I(1.0)
+        d._rect(s, tx, y + rh / 2 - I(0.07), tww, I(0.14), fill=C["line"], radius=I(0.07))
+        d._rect(s, tx, y + rh / 2 - I(0.07), max(I(0.1), tww * sh), I(0.14), fill=P["ask"] if not dk else P["acc"], radius=I(0.07))
+        d._text(s, M + bw - I(0.95), y, I(0.7), rh, str(val), 12, C["text"], bold=True, align=PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+    nx = M + bw + g; nw = CONTENT_W - bw - g; nt = T["note"]
+    _ecard(c, s, nx, by, nw, bh)
+    _ctitle(c, s, nx + I(0.25), by + I(0.15), nw - I(0.5), nt["title"], "info")
+    d._text(s, nx + I(0.25), by + I(0.6), nw - I(0.5), bh - I(0.75), nt["body"], 11, C["text2"], line_spacing=1.2, space_after=8)
+
+def ref_usecase(c, s):
+    """Use-case slide, card variant. T: eyebrow, title, meta=[(k, v)], summary, scale=[(label, value, max)], gaps=[(code, text)],
+    done=[text] (check list), next=[(action, status, date)]."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    _ehead(c, s, T["eyebrow"], T["title"], T.get("meta")); _efoot(c, s)
+    top = I(1.8); g = I(0.2); h1 = I(2.3); w1 = (CONTENT_W - 2 * g); bot = I(6.55)
+    ws = [w1 * 0.36, w1 * 0.24, w1 * 0.40]; xs = [M, M + ws[0] + g, M + ws[0] + ws[1] + 2 * g]
+    for x, w in zip(xs, ws): _ecard(c, s, x, top, w, h1)
+    _ctitle(c, s, xs[0] + I(0.2), top + I(0.15), ws[0] - I(0.4), "Summary", "file-text")
+    d._text(s, xs[0] + I(0.2), top + I(0.68), ws[0] - I(0.4), h1 - I(0.8), T["summary"], 11, C["text2"], line_spacing=1.2)
+    _ctitle(c, s, xs[1] + I(0.2), top + I(0.15), ws[1] - I(0.4), "Where it stands", "gauge")
+    for i, (lab, val, mx) in enumerate(T["scale"]):
+        y = top + I(0.75) + i * I(0.75)
+        d._text(s, xs[1] + I(0.2), y, ws[1] * 0.65, I(0.25), lab, 10, C["text2"], bold=True)
+        d._text(s, xs[1] + ws[1] - I(0.9), y, I(0.7), I(0.25), f"{val} of {mx}", 10, C["text"], bold=True, align=PP_ALIGN.RIGHT)
+        sg = I(0.05); sw_ = (ws[1] - I(0.4) - sg * (mx - 1)) / mx
+        for k in range(mx):
+            d._rect(s, xs[1] + I(0.2) + k * (sw_ + sg), y + I(0.32), sw_, I(0.16), fill=(P["ask"] if not dk else P["acc"]) if k < val else C["line"], radius=I(0.05))
+    _ctitle(c, s, xs[2] + I(0.2), top + I(0.15), ws[2] - I(0.4), "Top open gaps", "triangle-alert")
+    gp = T["gaps"]; ln = [2 if len(t) > 52 else 1 for _, t in gp]; unit = (h1 - I(0.8)) / max(1, sum(ln) + 0.45 * len(gp)); unit = min(unit, I(0.2)); y = top + I(0.7)
+    for (code, tx), l in zip(gp, ln):
+        gh = unit * (l + 0.45)
+        d._rect(s, xs[2] + I(0.2), y + I(0.01), I(0.4), I(0.22), fill=C["soft"] if not dk else P["d_line"], radius=I(0.06))
+        d._text(s, xs[2] + I(0.2), y + I(0.01), I(0.4), I(0.22), code, 10, C["eb"], bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        d._text(s, xs[2] + I(0.72), y, ws[2] - I(0.9), gh, tx, 10, C["text"], anchor=MSO_ANCHOR.TOP, line_spacing=1.05)
+        y += gh
+    y2 = top + h1 + g; h2 = bot - y2; wl = w1 * 0.36; wr = w1 - wl
+    _ecard(c, s, M, y2, wl, h2); _ecard(c, s, M + wl + g, y2, wr + g * 0 - g + g, h2) if False else _ecard(c, s, M + wl + g, y2, CONTENT_W - wl - g, h2)
+    _ctitle(c, s, M + I(0.2), y2 + I(0.12), wl - I(0.4), "Progress", "circle-check")
+    dn = T.get("done") or ["No completed actions yet"]
+    for i, t in enumerate(dn[:4]):
+        yy = y2 + I(0.62) + i * I(0.42)
+        if T.get("done"): c.icon(s, "circle-check", M + I(0.2), yy + I(0.02), I(0.2), P["ask"] if not dk else C["eb"])
+        d._text(s, M + (I(0.5) if T.get("done") else I(0.2)), yy, wl - I(0.7), I(0.4), t, 10, C["text"] if T.get("done") else C["text3"], line_spacing=1.05)
+    nx = M + wl + g; nw = CONTENT_W - wl - g
+    _ctitle(c, s, nx + I(0.2), y2 + I(0.12), nw - I(0.4), "Next actions", "arrow-right")
+    rows = T["next"]; rh = min(I(0.4), (h2 - I(0.65)) / max(1, len(rows)))
+    for i, (a, st, dt) in enumerate(rows):
+        yy = y2 + I(0.62) + i * rh
+        if i: d._rect(s, nx + I(0.2), yy - I(0.02), nw - I(0.4), I(0.01), fill=C["line"])
+        d._text(s, nx + I(0.2), yy, nw * 0.62, rh, a, 10, C["text"], anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
+        d._text(s, nx + nw * 0.68, yy, nw * 0.15, rh, st, 10, C["eb"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+        d._text(s, nx + nw * 0.84, yy, nw * 0.14, rh, dt, 10, C["text3"], anchor=MSO_ANCHOR.MIDDLE, align=PP_ALIGN.RIGHT)
+
+def ref_next_table(c, s):
+    """Row table 'where each item goes next'. T: eyebrow, title, cols=[3 labels], rows=[(name, progress, next)]."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    _ehead(c, s, T["eyebrow"], T["title"], T.get("meta")); _efoot(c, s)
+    rows = T["rows"]; top = I(1.9); hh = I(0.3); rh = min(I(0.6), (I(6.0) - top - hh - I(0.1)) / len(rows))
+    x1, x2, x3 = M + I(0.2), M + I(3.9), M + I(8.0); w1, w2, w3 = I(3.5), I(4.0), CONTENT_W - I(8.2)
+    for x, w, lab in ((x1, w1, T["cols"][0]), (x2, w2, T["cols"][1]), (x3, w3, T["cols"][2])): d._text(s, x, top, w, hh, lab, 10, C["text3"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+    for i, (a, b, n) in enumerate(rows):
+        y = top + hh + I(0.05) + i * rh
+        _ecard(c, s, M, y, CONTENT_W, rh - I(0.08))
+        d._text(s, x1, y, w1, rh - I(0.08), a, 11, C["text"], bold=True, anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
+        d._text(s, x2, y, w2, rh - I(0.08), b, 10, C["text2"], anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
+        d._text(s, x3, y, w3, rh - I(0.08), n, 10, C["text2"], anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
+
 LAYOUTS = {
+    "ref_cards": ref_cards, "ref_hero_stat": ref_hero_stat, "ref_tiles": ref_tiles, "ref_usecase": ref_usecase, "ref_next_table": ref_next_table,
     "agenda_toc": agenda_toc,
     "checklist_steps": checklist_steps, "checklist_lanes": checklist_lanes,
     "maturity_matrix": maturity_matrix,"agenda_i": agenda_i, "agenda_grid": agenda_grid, "kpi_illu": kpi_illu, "before_after_big": before_after_big, "charts3": charts3, "statement_status": statement_status, "persona_row": persona_row, "dashboard": dashboard, "dash_insight": dash_insight, "risk_spectrum": risk_spectrum, "product_rows": product_rows, "list_columns": list_columns, "lead_flow": lead_flow, "numbered_points": numbered_points, "key_numbers": key_numbers, "i_layers": i_layers, "i_stairs": i_stairs, "timeline_i": timeline_i, "i_overlap": i_overlap,"nested_circles": nested_circles, "timeline_pills": timeline_pills, "stat_stack": stat_stack, "venn2": venn2,"arrow_steps": arrow_steps, "funnel_bars": funnel_bars, "layer_stack": layer_stack, "hub_cards": hub_cards, "cycle4": cycle4}
