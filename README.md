@@ -10,7 +10,7 @@ then builds the deck.
 
 ### Install (each teammate, once)
 
-1. In Claude Code: `/plugin marketplace add <owner>/<this-repo>` (the repo is private, so your GitHub account needs read access)
+1. In Claude Code: `/plugin marketplace add ahmedsaeed44/di-presentation-skills` (the repo is private, so your GitHub account needs read access)
 2. `/plugin install di-presentations@di-skills`
 3. `pip install python-pptx`
 4. Install the fonts (Inter, IBM Plex Sans Arabic) from the skill folder: `python3 scripts/install_fonts.py`
