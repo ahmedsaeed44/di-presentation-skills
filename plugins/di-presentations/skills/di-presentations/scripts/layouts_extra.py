@@ -6,6 +6,7 @@ from pptx.oxml.ns import qn
 from lxml import etree
 from di_deck import W, H, M, CONTENT_W, Inches, PP_ALIGN, MSO_ANCHOR, rgb
 from devices import blend, I_glyph, I_shape, I_RATIO, SL
+from devices import title
 I = Inches
 
 def _shape(s, kind, x, y, w, h, fill, adj=None, line=None):
@@ -1080,7 +1081,115 @@ def ref_next_table(c, s):
         d._text(s, x2, y, w2, rh - I(0.08), b, 10, C["text2"], anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
         d._text(s, x3, y, w3, rh - I(0.08), n, 10, C["text2"], anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0)
 
+
+# ============================================================ reference set 2 (2026-12-08): four more forms, additions only
+# Gantt plan, SWOT, side panel, icon-top cards. Drawn in the D&I system.
+def gantt(c, s):
+    """Month-by-month plan. T: section, title, source, months=[12 labels], rows=[(workstream, [(start, end, label)])] (0-based month index, end inclusive),
+    milestones=[(month_pos, label)] (pos may be fractional, e.g. 2.5 = mid-March), now=month index (optional, highlights bars that contain it)."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    c.chrome(s, T["section"], 1, T["title"], T.get("source"))
+    mo = T["months"]; rows = T["rows"]; ms = T.get("milestones") or []; now = T.get("now")
+    lw = I(2.5); gx = M + lw; gw = CONTENT_W - lw; cw = gw / len(mo); top = I(1.85); hh = I(0.4)
+    bot = I(6.1) - (I(0.75) if ms else 0); rh = min(I(0.75), (bot - top - hh) / len(rows))
+    d._rect(s, gx, top, gw, hh, fill=C["soft"] if not dk else P["d_card"], radius=I(0.08))
+    for i, m in enumerate(mo):
+        hi = now is not None and i == now
+        d._text(s, gx + i * cw, top, cw, hh, m, 10, C["eb"] if hi else C["text2"], bold=hi, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, space_after=0)
+    gy = top + hh + I(0.08); gh = rh * len(rows)
+    for i in range(1, len(mo)):
+        d._rect(s, gx + i * cw, gy, I(0.01), gh, fill=C["line"] if not dk else P["d_line"])
+    if now is not None:
+        nx = gx + (now + 0.5) * cw
+        d._rect(s, nx - I(0.008), gy - I(0.05), I(0.016), gh + I(0.05), fill=C["eb"])
+    for r, (ws, bars) in enumerate(rows):
+        y = gy + r * rh
+        if r: d._rect(s, M, y, CONTENT_W, I(0.01), fill=C["line"] if not dk else P["d_line"])
+        d._text(s, M, y, lw - I(0.15), rh, ws, 12, C["text"], bold=True, anchor=MSO_ANCHOR.MIDDLE, line_spacing=1.0, space_after=0)
+        for a, b, lab in bars:
+            live = now is not None and a <= now <= b
+            bx = gx + a * cw + I(0.05); bw = (b - a + 1) * cw - I(0.1); bh = min(I(0.38), rh - I(0.2)); by = y + (rh - bh) / 2
+            if not dk: fill, tc, ln = (P["ask"], "#FFFFFF", None) if live else (P["g1"], C["text"], None)
+            else: fill, tc, ln = (P["acc_d"], P["d_bg"], None) if live else (P["d_card"], "#FFFFFF", P["d_line"])
+            d._rect(s, bx, by, bw, bh, fill=fill, line=ln, radius=bh / 2)
+            if I(0.064) * len(lab) + I(0.2) < bw: d._text(s, bx + I(0.1), by, bw - I(0.2), bh, lab, 10, tc, bold=live, anchor=MSO_ANCHOR.MIDDLE, space_after=0)
+    if ms:
+        my = gy + gh + I(0.2)
+        d._text(s, M, my, lw - I(0.15), I(0.5), "Milestones", 11, C["text3"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+        d._rect(s, gx, my + I(0.25), gw, I(0.012), fill=C["line"] if not dk else P["d_line"])
+        for pos, lab in ms:
+            x = gx + (pos + 0.5) * cw
+            _shape(s, MSO_SHAPE.DIAMOND, c.X(x - I(0.1), I(0.2)), my + I(0.15), I(0.2), I(0.2), P["ask"] if not dk else C["eb"])
+            d._text(s, x - I(0.9), my + I(0.38), I(1.8), I(0.3), lab, 10, C["text2"], align=PP_ALIGN.CENTER, space_after=0)
+
+def swot(c, s):
+    """SWOT in a 2x2: helpful left, harmful right; internal top, external bottom. T: section, title, source,
+    quads=[(name, [points])] x4 in the order Strengths, Weaknesses, Opportunities, Threats."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    c.chrome(s, T["section"], 1, T["title"], T.get("source"))
+    ax = I(0.45); top = I(2.15); g = I(0.2); bot = I(6.1)
+    cw = (CONTENT_W - ax - g) / 2; ch = (bot - top - g) / 2
+    for j, lab in enumerate(("Helpful", "Harmful")):
+        d._text(s, M + ax + j * (cw + g), I(1.8), cw, I(0.3), lab.upper(), 10, C["text3"], bold=True, align=PP_ALIGN.CENTER)
+    for i, lab in enumerate(("Internal", "External")):
+        tb = d._text(s, M - ch / 2 + ax / 2 - I(0.15), top + i * (ch + g) + ch / 2 - I(0.15), ch, I(0.3), lab.upper(), 10, C["text3"], bold=True, align=PP_ALIGN.CENTER)
+        tb.rotation = -90
+    good = P["ask"] if not dk else C["eb"]; bad = C["text3"]
+    for k, (name, pts) in enumerate(T["quads"]):
+        r, col = divmod(k, 2); x = M + ax + col * (cw + g); y = top + r * (ch + g)
+        _ecard(c, s, x, y, cw, ch)
+        d._rect(s, x + I(0.25), y, I(0.9), I(0.06), fill=good if col == 0 else bad)
+        d._text(s, x + cw - I(1.35), y + I(0.05), I(1.1), I(1.1), name[0], 54, C["soft"] if not dk else P["d_line"], bold=True, align=PP_ALIGN.RIGHT, space_after=0)
+        d._text(s, x + I(0.25), y + I(0.22), cw - I(1.6), I(0.4), name, 16, good if col == 0 else C["text"], bold=True)
+        d._text(s, x + I(0.25), y + I(0.72), cw - I(1.3), ch - I(0.85), pts, 12, C["text2"], bullets=True, line_spacing=1.15, space_after=4)
+
+def side_panel(c, s):
+    """Section number, title and lead in a tinted panel at the start side; rows of checks at the end side.
+    T: number ('01'), title, lead, rows=[(tag, name, body)] 3-6, note (optional line under the rows)."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    pw = I(4.3)
+    d._rect(s, 0, 0, pw, H, fill=C["soft"] if not dk else P["d_card"])
+    d._text(s, M, I(0.7), I(1.5), I(0.4), "→ " + T["number"], 16, C["eb"], bold=True)
+    title(d, s, M, I(1.2), pw - M - I(0.4), I(1.6), T["title"], 28, C["text"], lines=1.05)
+    d._text(s, M, I(2.9), pw - M - I(0.4), I(2.5), T["lead"], 14, C["text2"], line_spacing=1.25)
+    d._logo(s, C["logo"], M, H - I(0.6), I(0.26))
+    n = d.prs.slides.index(s) + 1
+    d._text(s, W - M - I(1), H - I(0.6), I(1), I(0.3), f"{n:02d}", 12, C["eb"], bold=True, align=PP_ALIGN.LEFT if c.rtl else PP_ALIGN.RIGHT, anchor=MSO_ANCHOR.MIDDLE)
+    x = pw + I(0.5); w = W - x - M; rows = T["rows"]; top = I(0.8); bot = I(6.4) - (I(0.6) if T.get("note") else 0)
+    rh = (bot - top) / len(rows)
+    for i, (tag, nm, body) in enumerate(rows):
+        y = top + i * rh
+        if i: d._rect(s, x, y, w, I(0.01), fill=C["line"] if not dk else P["d_line"])
+        d._rect(s, x, y + I(0.2), I(1.0), I(0.3), fill=P["ask"] if not dk else P["acc"], radius=I(0.15))
+        d._text(s, x, y + I(0.2), I(1.0), I(0.3), tag, 10, "#FFFFFF", bold=True, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, space_after=0)
+        d._text(s, x + I(1.25), y + I(0.15), I(2.6), rh - I(0.2), nm, 14, C["text"], bold=True, line_spacing=1.05)
+        d._text(s, x + I(4.0), y + I(0.15), w - I(4.0), rh - I(0.2), body, 12, C["text2"], line_spacing=1.15)
+    if T.get("note"):
+        d._rect(s, x, bot + I(0.1), w, I(0.5), fill=C["soft"] if not dk else P["d_card"], radius=I(0.1))
+        c.icon(s, "circle-check", x + I(0.15), bot + I(0.22), I(0.26), C["eb"])
+        d._text(s, x + I(0.55), bot + I(0.1), w - I(0.7), I(0.5), T["note"], 12, C["text"], bold=True, anchor=MSO_ANCHOR.MIDDLE)
+    d.n_content = getattr(d, "n_content", 0) + 1
+
+def icon_cards(c, s):
+    """3-4 cards, each with its icon in a solid circle sitting on the card's top edge. One card may be the hero.
+    T: section, title, source, cards=[(icon, name, body)], hi (index, optional), callout (label, text) optional."""
+    d, P, C, dk, T = c.d, c.P, c.C, c.dk, c.T
+    c.chrome(s, T["section"], 1, T["title"], T.get("source"))
+    cs = T["cards"]; n = len(cs); g = I(0.3); cw = (CONTENT_W - g * (n - 1)) / n
+    top = I(2.45); bot = _cb(c, s, T, I(6.15)); ch = bot - top; ic = I(0.8)
+    for i, (icn, nm, body) in enumerate(cs):
+        x = M + i * (cw + g); hi = i == T.get("hi", -1)
+        _ecard(c, s, x, top, cw, ch, hero=hi)
+        cx = x + cw / 2 - ic / 2
+        d._rect(s, cx - I(0.07), top - ic / 2 - I(0.07), ic + I(0.14), ic + I(0.14), fill=C["bg"], radius=(ic + I(0.14)) / 2)
+        d._rect(s, cx, top - ic / 2, ic, ic, fill=("#FFFFFF" if hi else (P["ask"] if not dk else P["acc"])), radius=ic / 2)
+        c.icon(s, icn, cx + ic * 0.27, top - ic / 2 + ic * 0.27, ic * 0.46, P["ask"] if hi else "#FFFFFF")
+        d._text(s, x + I(0.25), top + ic / 2 + I(0.2), cw - I(0.5), I(0.6), nm, 16, "#FFFFFF" if hi else C["text"], bold=True, align=PP_ALIGN.CENTER, line_spacing=1.05)
+        d._rect(s, x + cw / 2 - I(0.25), top + ic / 2 + I(0.85), I(0.5), I(0.03), fill=P["g1"] if hi or dk else P["acc"])
+        d._text(s, x + I(0.3), top + ic / 2 + I(1.05), cw - I(0.6), ch - ic / 2 - I(1.2), body, 12, (P["d_text2"] if not dk else "#FFFFFF") if hi else C["text2"], align=PP_ALIGN.CENTER, line_spacing=1.2)
+
 LAYOUTS = {
+    "gantt": gantt, "swot": swot, "side_panel": side_panel, "icon_cards": icon_cards,
     "ref_cards": ref_cards, "ref_hero_stat": ref_hero_stat, "ref_tiles": ref_tiles, "ref_usecase": ref_usecase, "ref_next_table": ref_next_table,
     "agenda_toc": agenda_toc,
     "checklist_steps": checklist_steps, "checklist_lanes": checklist_lanes,

@@ -50,6 +50,10 @@ The skill covers every slide type in the inventory; it does not pick one look fo
 | One headline number + breakdown | hero stat card with chart · plain chart slide | `ref_hero_stat` · `d.chart` |
 | A distribution (counts per level) | tile row with one highlighted tile + bars · table | `ref_tiles` · `d.table` |
 | "Where each item goes next" | row-card table · Progress \| Next actions bar on each slide | `ref_next_table` · `use_case` |
+| Plan over months | Gantt with workstreams, current month and milestones · roadmap (horizons) · timeline | `gantt` · `roadmap` · `timeline_pills` |
+| Strengths / weaknesses / opportunities / threats | SWOT 2×2 (helpful/harmful × internal/external) · 2×2 | `swot` · `two_by_two` |
+| Section opener with its evidence | side panel (number, title, lead) + check rows · section divider + bullets | `side_panel` · `d.section` |
+| Three or four parallel issues / benefits | cards with the icon on the top edge, one hero card · pillars · numbered cards | `icon_cards` · `pillars` · `ref_cards` |
 
 ## Step 3 — Sample, then full deck
 

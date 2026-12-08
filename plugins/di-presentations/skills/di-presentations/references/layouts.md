@@ -73,3 +73,13 @@ White cards with hairlines (Dark: lifted cards), one dark highlighted card, eyeb
 | `ref_tiles` | `eyebrow, title, meta, tiles=[(value, label)], hi=index, bars=dict(title, items=[(label, value, share 0-1)]), note=dict(title, body=[...])` | a distribution: tile row with one highlighted tile, bars, reading note |
 | `ref_usecase` | `eyebrow, title, meta=[(k, v)], summary, scale=[(label, value, max)], gaps=[(code, text)], done=[text], next=[(action, status, date)]` | per-item status page as cards (alternative to `use_case`; keep both available) |
 | `ref_next_table` | `eyebrow, title, cols=[3 labels], rows=[(name, progress, next)]` | "where each item goes next", row cards |
+
+
+## Reference set 2 (2026-12-08): four more forms
+Additions only; offered next to the existing forms, the author picks.
+| Layout | Content keys | Use for |
+|---|---|---|
+| `gantt` | `section, title, source, months=[12 labels], rows=[(workstream, [(start, end, label)])]` (0-based month index, end inclusive) · `milestones=[(month_pos, label)]` · `now` (month index, optional) | month-by-month plan; bars that contain `now` are highlighted; bar labels show only when they fit |
+| `swot` | `section, title, source, quads=[(name, [points])]` ×4 in the order Strengths, Weaknesses, Opportunities, Threats | position summary; 2-4 short points per quadrant |
+| `side_panel` | `number, title, lead, rows=[(tag, name, body)]` 3-6 · `note` (optional) | section opener that carries its own content (conditions, checks, findings); no top tracker |
+| `icon_cards` | `section, title, source, cards=[(icon, name, body)]` 3-4 · `hi` (hero index, optional) · `callout=(label, text)` optional | parallel issues, benefits or principles; one icon per card, from the D&I sprite |
